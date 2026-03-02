@@ -1,0 +1,109 @@
+SHRIMP EYEBALL GIMBAL — WIRING GUIDE
+=====================================
+
+COMPONENTS
+----------
+  1× ESP32 DevKit V1 (or ESP32-CAM)
+  2× NEMA17 stepper motors (X-axis rotation, both eyeballs)
+  2× A4988 stepper drivers (one per NEMA17)
+  2× MG90S micro servos (Y-axis rotation, both eyeballs)
+  1× PS/2 trackball (spherical mouse)
+  1× 12V 2A power supply (for steppers)
+  1× 5V 2A power supply (for ESP32 + servos)
+  2× 4.7kΩ resistors (PS/2 pull-ups)
+  1× 100µF capacitor (across stepper driver VMOT)
+
+
+WIRING DIAGRAM
+==============
+
+                    ┌──────────────────────────┐
+                    │        ESP32 DevKit       │
+                    │                           │
+   PS/2 Trackball   │  GPIO34 ←── CLK  (+ 4.7k │──── to 3.3V
+                    │  GPIO35 ←── DATA (+ 4.7k │──── to 3.3V
+                    │                           │
+   A4988 Driver #1  │  GPIO26 ──→ STEP          │
+   (NEMA17 #1)      │  GPIO27 ──→ DIR           │
+                    │                           │
+   A4988 Driver #2  │  GPIO14 ──→ STEP          │
+   (NEMA17 #2)      │  GPIO12 ──→ DIR           │
+                    │                           │
+   Both A4988s      │  GPIO25 ──→ ENABLE        │
+                    │                           │
+   MG90S Servo #1   │  GPIO16 ──→ Signal (orange│)
+   MG90S Servo #2   │  GPIO17 ──→ Signal (orange│)
+                    │                           │
+                    │  GND ───── common ground   │
+                    │  3V3 ───── trackball VCC   │
+                    └──────────────────────────┘
+
+
+PS/2 TRACKBALL CONNECTOR (6-pin mini-DIN)
+=========================================
+  Pin 1 (DATA)  → ESP32 GPIO35  + 4.7kΩ pull-up to 3.3V
+  Pin 3 (GND)   → GND
+  Pin 4 (VCC)   → 3.3V (or 5V, check your trackball)
+  Pin 5 (CLK)   → ESP32 GPIO34  + 4.7kΩ pull-up to 3.3V
+  Pins 2,6      → not connected
+
+  NOTE: If your trackball is USB, you'll need a USB Host
+  shield or use an ESP32-S3 which has USB Host built in.
+  In that case, swap ps2_trackball with a USB HID library.
+
+
+A4988 STEPPER DRIVER (×2, one per NEMA17)
+==========================================
+           ┌─────────────┐
+   VMOT ───┤ 12V supply  │ + 100µF cap across VMOT-GND
+   GND  ───┤ power GND   │
+           │             │
+   1A ─────┤→ motor coil │ A (NEMA17 pins 1A,1B)
+   1B ─────┤→ motor coil │
+   2A ─────┤→ motor coil │ B (NEMA17 pins 2A,2B)
+   2B ─────┤→ motor coil │
+           │             │
+   STEP ───┤← ESP32 GPIO │ (26 for driver 1, 14 for driver 2)
+   DIR  ───┤← ESP32 GPIO │ (27 for driver 1, 12 for driver 2)
+   EN   ───┤← ESP32 GPIO │ 25 (shared, active LOW)
+   RESET ──┤→ tied to VDD│
+   SLEEP ──┤→ tied to VDD│
+   MS1-3 ──┤→ GND        │ (full-step; or set for microstepping)
+           │             │
+   VDD  ───┤ 3.3V logic  │
+   GND  ───┤ logic GND   │
+           └─────────────┘
+
+   Current limit: set Vref on A4988 pot to match your NEMA17
+   rated current.  Formula: Vref = Imax × 8 × Rsense
+   (Rsense is usually 0.1Ω → Vref ≈ Imax × 0.8)
+
+
+MG90S SERVOS (×2)
+==================
+  Orange wire (signal) → ESP32 GPIO16 / GPIO17
+  Red wire (VCC)       → 5V supply (NOT from ESP32 3.3V!)
+  Brown wire (GND)     → common GND
+
+  NOTE: Power servos from a separate 5V supply, not the
+  ESP32's 3.3V regulator. Connect grounds together.
+
+
+POWER SUPPLY
+============
+  12V 2A  → A4988 VMOT pins (stepper motors)
+  5V 2A   → ESP32 VIN pin + servo VCC
+  GND     → all grounds connected together
+
+  Add a 100µF electrolytic cap across each A4988 VMOT-GND
+  to protect against voltage spikes.
+
+
+MAPPING SUMMARY
+===============
+  Trackball X movement → NEMA17 stepper #1 + #2 (rotate both eyeballs)
+  Trackball Y movement → MG90S servo #1 + #2  (tilt both eyeballs)
+
+  Both eyeballs move together (same direction, same amount).
+  Adjust STEPS_PER_TRACKBALL_COUNT and SERVO_SENSITIVITY in
+  config.h to tune responsiveness.

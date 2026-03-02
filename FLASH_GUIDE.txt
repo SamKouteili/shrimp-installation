@@ -1,0 +1,126 @@
+SHRIMP EYEBALL GIMBAL — How To Test & Flash
+=============================================
+
+There are 3 stages of testing, from safest to hardware:
+
+  1. Unit tests    (on your Mac, no hardware needed)
+  2. Simulator     (on your Mac, visual interactive test)
+  3. Flash to ESP32 (real hardware)
+
+
+=================================================================
+STAGE 1: UNIT TESTS — Verify the control logic
+=================================================================
+
+This compiles the pure math (trackball deltas → motor commands)
+natively on your Mac and runs 32 assertions.
+
+    cd ~/shrimp
+    make test
+
+Expected output:
+    === Shrimp Gimbal Control — Unit Tests ===
+    test_init
+    test_x_movement
+    ...
+    --- Results: 32/32 passed ---
+
+What it tests:
+  - X deltas correctly scale to stepper target positions
+  - Y deltas correctly scale to servo angles
+  - Servo angle clamps at 0° and 180° boundaries
+  - Combined X+Y movement works
+  - Zero delta produces no change
+  - Stepper tick simulation moves toward target
+  - Large accumulated deltas don't overflow
+
+If you change config values (STEPS_PER_COUNT, SERVO_SENSITIVITY,
+etc.), update both config.h AND the test to match.
+
+
+=================================================================
+STAGE 2: SIMULATOR — Visual interactive test
+=================================================================
+
+A pygame window simulating both shrimp eyeballs responding to
+your mouse (acting as the trackball).
+
+    cd ~/shrimp
+    make sim
+    # or: python3 sim/gimbal_sim.py
+
+Controls:
+  - Click the window to capture the mouse (trackball mode)
+  - Move the mouse = simulated trackball input
+  - SPACE = release mouse
+  - R = reset eyeballs to center
+  - ESC = quit
+
+What you'll see:
+  - Two eyeballs (front view) — pupils move with your mouse
+  - Two eyeballs (side view) — tilt on their stalks
+  - Stepper position gauge — shows target vs current position
+  - Servo arc gauge — shows current tilt angle
+  - Motor command readout — exact values that would be sent
+
+This uses the SAME math as the ESP32 firmware, so if it looks
+right in the simulator, it will behave the same on hardware.
+
+
+=================================================================
+STAGE 3: FLASH TO ESP32
+=================================================================
+
+Prerequisites:
+  1. Install PlatformIO CLI:
+       pip3 install platformio
+     Or install the PlatformIO VS Code extension.
+
+  2. Connect ESP32 via USB cable.
+
+  3. Identify the serial port:
+       ls /dev/cu.usb*
+     Typical: /dev/cu.usbserial-0001 or /dev/cu.SLAB_USBtoUART
+
+Build & Upload:
+    cd ~/shrimp/firmware
+    pio run -t upload
+
+    # If auto-detect fails, specify the port:
+    pio run -t upload --upload-port /dev/cu.usbserial-0001
+
+Monitor serial output (debug):
+    pio device monitor -b 115200
+
+    You should see:
+      === Shrimp Eyeball Gimbal ===
+      Ready. Move the trackball.
+      TB dx=3 dy=-1 | stepper_target=6 | servo=89.5
+      ...
+
+Troubleshooting:
+  - "Permission denied" → you may need: sudo chmod 666 /dev/cu.usb*
+  - "Failed to connect" → hold BOOT button on ESP32 while uploading
+  - No serial output → check baud rate is 115200
+  - Motors not moving → check wiring (see WIRING.txt)
+  - Steppers vibrating but not turning → A4988 current limit too low
+
+
+=================================================================
+TESTING ON HARDWARE (without trackball)
+=================================================================
+
+If you want to test the motors before connecting the trackball,
+you can temporarily modify loop() in main.cpp to send test
+patterns:
+
+    // In loop(), replace the trackball.read block with:
+    static int tick = 0;
+    tick++;
+    if (tick % 100 == 0) {
+        gimbal_update(gimbal, 10, 0);  // step X
+        servo1.write((int)gimbal.servoAngle);
+        servo2.write((int)gimbal.servoAngle);
+    }
+
+This will make the steppers advance 10 counts every ~500ms.

@@ -1,0 +1,22 @@
+# Build artifacts
+.pio/
+.vscode/
+build/
+__pycache__/
+*.pyc
+*.o
+*.a
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test binaries
+tests/test_gimbal
+
+# Python venv
+venv/
+.env
+
+# Max autosave
+*.maxpat.maxbak
